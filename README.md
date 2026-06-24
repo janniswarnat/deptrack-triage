@@ -3,12 +3,13 @@
 Bulk-update vulnerability analyses in [Dependency-Track](https://dependencytrack.org/)
 across **all projects** for a list of vulnerabilities you specify by CVE / `vulnId`.
 
-Two actions:
+Three actions:
 
-| Action     | Effect                                                            |
-|------------|-------------------------------------------------------------------|
-| `triage`   | Sets the analysis state of each matching finding to **IN_TRIAGE** |
-| `suppress` | Marks each matching finding as **suppressed**                     |
+| Action       | Effect                                                            |
+|--------------|-------------------------------------------------------------------|
+| `triage`     | Sets the analysis state of each matching finding to **IN_TRIAGE** |
+| `suppress`   | Marks each matching finding as **suppressed**                     |
+| `unsuppress` | Clears the **suppressed** flag on each matching finding           |
 
 The script walks every project, fetches its findings, keeps the ones whose
 `vulnId` (e.g. `CVE-2021-44228`, `GHSA-xxxx-xxxx-xxxx`) is in your list, and
@@ -46,7 +47,7 @@ export DTRACK_API_KEY="odt_xxxxxxxxxxxxxxxxxxxxxxxx"
 ## Usage
 
 ```
-python dtrack_triage.py {triage|suppress} [options]
+python dtrack_triage.py {triage|suppress|unsuppress} [options]
 ```
 
 Provide vulnerabilities with `--vuln` (repeatable) and/or `--vuln-file`.
@@ -110,6 +111,13 @@ python dtrack_triage.py suppress \
 CVE-2020-15250
 GHSA-jfh8-c2jp-5v3q
 CVE-2019-10086
+```
+
+**Unsuppress** a CVE everywhere (e.g. it was suppressed by mistake or a fix is
+no longer in place):
+
+```bash
+python dtrack_triage.py unsuppress --vuln CVE-2019-10086
 ```
 
 ## Behaviour notes

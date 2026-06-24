@@ -4,10 +4,11 @@ dtrack_triage.py
 
 Bulk-update Dependency-Track vulnerability analyses across all projects.
 
-Two actions are supported:
+Three actions are supported:
 
-  triage    Set the analysis state of matching findings to IN_TRIAGE.
-  suppress  Mark matching findings as suppressed (suppressed=true).
+  triage      Set the analysis state of matching findings to IN_TRIAGE.
+  suppress    Mark matching findings as suppressed (suppressed=true).
+  unsuppress  Clear the suppressed flag on matching findings (suppressed=false).
 
 A "matching" finding is one whose vulnerability ID (vulnId, e.g. CVE-2021-44228
 or GHSA-xxxx-xxxx-xxxx) appears in the list of vulnerabilities you provide.
@@ -188,6 +189,8 @@ def is_already_done(finding: dict, action: str) -> bool:
     analysis = finding.get("analysis") or {}
     if action == "suppress":
         return bool(analysis.get("isSuppressed"))
+    if action == "unsuppress":
+        return not analysis.get("isSuppressed")
     if action == "triage":
         return analysis.get("state") == "IN_TRIAGE"
     return False
@@ -218,9 +221,12 @@ def run(args: argparse.Namespace) -> int:
     if args.action == "triage":
         analysis_state: Optional[str] = "IN_TRIAGE"
         suppressed: Optional[bool] = None
-    else:  # suppress
+    elif args.action == "suppress":
         analysis_state = None
         suppressed = True
+    else:  # unsuppress
+        analysis_state = None
+        suppressed = False
 
     client = DependencyTrackClient(base_url, api_key, timeout=args.timeout)
 
@@ -324,8 +330,9 @@ def run(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Bulk set Dependency-Track findings to IN_TRIAGE or suppress them, "
-            "across all projects, for a list of vulnerabilities (by CVE/vulnId)."
+            "Bulk set Dependency-Track findings to IN_TRIAGE, suppress them, or "
+            "unsuppress them, across all projects, for a list of vulnerabilities "
+            "(by CVE/vulnId)."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
@@ -336,8 +343,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "action",
-        choices=["triage", "suppress"],
-        help="triage = set state to IN_TRIAGE; suppress = mark suppressed",
+        choices=["triage", "suppress", "unsuppress"],
+        help=(
+            "triage = set state to IN_TRIAGE; "
+            "suppress = mark suppressed; "
+            "unsuppress = clear the suppressed flag"
+        ),
     )
     parser.add_argument(
         "--vuln",
