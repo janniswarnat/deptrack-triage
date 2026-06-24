@@ -14,6 +14,9 @@ The script walks every project, fetches its findings, keeps the ones whose
 `vulnId` (e.g. `CVE-2021-44228`, `GHSA-xxxx-xxxx-xxxx`) is in your list, and
 applies the action through `PUT /api/v1/analysis`.
 
+You can optionally restrict the run to specific projects by name with
+`--project` / `--projects-file`; without them, all projects are processed.
+
 ## Requirements
 
 - Python 3.8+
@@ -47,17 +50,21 @@ python dtrack_triage.py {triage|suppress} [options]
 ```
 
 Provide vulnerabilities with `--vuln` (repeatable) and/or `--vuln-file`.
+Optionally limit the scope to certain projects with `--project` (repeatable)
+and/or `--projects-file`.
 
-| Option               | Description                                                          |
-|----------------------|----------------------------------------------------------------------|
-| `--vuln VULN_ID`     | A vulnerability ID to match. Repeat for several.                     |
-| `--vuln-file PATH`   | Text file, one vulnerability ID per line (`#` comments allowed).     |
+| Option                | Description                                                          |
+|-----------------------|----------------------------------------------------------------------|
+| `--vuln VULN_ID`      | A vulnerability ID to match. Repeat for several.                     |
+| `--vuln-file PATH`    | Text file, one vulnerability ID per line (`#` comments allowed).     |
+| `--project NAME`      | Restrict to this project name (exact match). Repeat for several. Default: all projects. |
+| `--projects-file PATH`| Text file, one project name per line (`#` comments allowed).         |
 | `--comment TEXT`     | Audit comment attached to every change. Has a sensible default.      |
 | `--dry-run`          | Show what *would* change without writing anything.                   |
 | `--force`            | Apply even to findings already in the desired state.                 |
 | `--include-inactive` | Also process inactive projects (default: active only).               |
-| `--timeout SECONDS`  | Per-request HTTP timeout (default 60).                               |
-| `--sleep SECONDS`    | Pause between writes to rate-limit the server (default 0).           |
+| `--timeout SECONDS`   | Per-request HTTP timeout (default 60).                               |
+| `--sleep SECONDS`     | Pause between writes to rate-limit the server (default 0).           |
 
 ## Examples
 
@@ -78,10 +85,22 @@ python dtrack_triage.py triage \
   --comment "Tracking Log4Shell remediation – ticket SEC-123"
 ```
 
-**Suppress** a list of vulnerabilities read from a file:
+Triage a CVE, but only in two named projects:
 
 ```bash
-python dtrack_triage.py suppress --vuln-file accepted-risks.txt
+python dtrack_triage.py triage \
+  --vuln CVE-2021-44228 \
+  --project "payments-api" \
+  --project "checkout-service"
+```
+
+**Suppress** a list of vulnerabilities read from a file, limited to the
+projects listed in another file:
+
+```bash
+python dtrack_triage.py suppress \
+  --vuln-file accepted-risks.txt \
+  --projects-file my-projects.txt
 ```
 
 `accepted-risks.txt`:
@@ -101,6 +120,9 @@ CVE-2019-10086
   `--force`.
 - Suppressed findings are included when scanning, so `triage` can also act on
   previously-suppressed items if they match.
+- **Project matching is by exact name** (case-sensitive, version ignored). A
+  warning is printed for any requested project name that wasn't found, which
+  helps catch typos or names hidden by the active-only default.
 - The script exits `0` on success, `1` if any API errors occurred, `2` on
   configuration errors (missing env vars or empty vuln list).
 

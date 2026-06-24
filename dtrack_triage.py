@@ -157,16 +157,20 @@ class DependencyTrackClient:
 # Helpers
 # --------------------------------------------------------------------------- #
 
-def load_vuln_list(values: List[str], file_path: Optional[str]) -> set:
-    """Build the set of vulnerability IDs from --vuln args and/or a file."""
-    vulns = {v.strip() for v in values if v.strip()}
+def load_id_list(values: List[str], file_path: Optional[str]) -> set:
+    """Build a set of identifiers from repeatable CLI args and/or a file.
+
+    Used for both the vulnerability list and the project-name list. Lines in
+    the file are stripped; blank lines and ``#`` comments are ignored.
+    """
+    items = {v.strip() for v in values if v.strip()}
     if file_path:
         with open(file_path, "r", encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
                 if line and not line.startswith("#"):
-                    vulns.add(line)
-    return vulns
+                    items.add(line)
+    return items
 
 
 def finding_vuln_id(finding: dict) -> Optional[str]:
@@ -202,12 +206,14 @@ def run(args: argparse.Namespace) -> int:
         )
         return 2
 
-    target_vulns = load_vuln_list(args.vuln or [], args.vuln_file)
+    target_vulns = load_id_list(args.vuln or [], args.vuln_file)
     if not target_vulns:
         sys.stderr.write(
             "ERROR: no vulnerabilities supplied. Use --vuln and/or --vuln-file.\n"
         )
         return 2
+
+    target_projects = load_id_list(args.project or [], args.projects_file)
 
     if args.action == "triage":
         analysis_state: Optional[str] = "IN_TRIAGE"
@@ -220,6 +226,10 @@ def run(args: argparse.Namespace) -> int:
 
     mode = "DRY-RUN" if args.dry_run else "APPLY"
     print(f"[{mode}] action={args.action}  vulns={sorted(target_vulns)}")
+    if target_projects:
+        print(f"[{mode}] projects={sorted(target_projects)}")
+    else:
+        print(f"[{mode}] projects=ALL")
     print(f"[{mode}] connecting to {client.api_root}\n")
 
     matched = 0
@@ -227,6 +237,8 @@ def run(args: argparse.Namespace) -> int:
     skipped = 0
     errors = 0
     projects_seen = 0
+    projects_skipped = 0
+    matched_project_names: set = set()
 
     try:
         projects = list(client.iter_projects(only_active=not args.include_inactive))
@@ -235,11 +247,16 @@ def run(args: argparse.Namespace) -> int:
         return 1
 
     for project in projects:
-        projects_seen += 1
         p_uuid = project.get("uuid")
         p_name = project.get("name", "?")
         p_ver = project.get("version", "")
         label = f"{p_name} {p_ver}".strip()
+
+        if target_projects and p_name not in target_projects:
+            projects_skipped += 1
+            continue
+        projects_seen += 1
+        matched_project_names.add(p_name)
 
         try:
             findings = client.get_findings(p_uuid, include_suppressed=True)
@@ -284,8 +301,18 @@ def run(args: argparse.Namespace) -> int:
                 errors += 1
                 sys.stderr.write(f"  ! {label}: {vid}: update failed: {exc}\n")
 
+    if target_projects:
+        not_found = target_projects - matched_project_names
+        if not_found:
+            sys.stderr.write(
+                "WARNING: these requested project names were not found "
+                f"(check spelling / --include-inactive): {sorted(not_found)}\n"
+            )
+
     print("\n--- summary ---")
     print(f"projects scanned : {projects_seen}")
+    if target_projects:
+        print(f"projects skipped (name filter): {projects_skipped}")
     print(f"findings matched : {matched}")
     print(f"{'would change' if args.dry_run else 'changed'}     : {changed}")
     print(f"skipped (already done): {skipped}")
@@ -322,6 +349,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--vuln-file",
         metavar="PATH",
         help="File with one vulnerability ID per line (# comments allowed).",
+    )
+    parser.add_argument(
+        "--project",
+        action="append",
+        metavar="PROJECT_NAME",
+        help=(
+            "Restrict changes to this project name (exact match). Repeatable. "
+            "If omitted (and no --projects-file), all projects are processed."
+        ),
+    )
+    parser.add_argument(
+        "--projects-file",
+        metavar="PATH",
+        help="File with one project name per line (# comments allowed).",
     )
     parser.add_argument(
         "--comment",
