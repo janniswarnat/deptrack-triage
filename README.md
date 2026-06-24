@@ -7,7 +7,7 @@ Three actions:
 
 | Action       | Effect                                                            |
 |--------------|-------------------------------------------------------------------|
-| `triage`     | Sets the analysis state of each matching finding to **IN_TRIAGE** |
+| `triage`     | Sets the analysis state of each matching finding (default **IN_TRIAGE**; choose another with `--state`) |
 | `suppress`   | Marks each matching finding as **suppressed**                     |
 | `unsuppress` | Clears the **suppressed** flag on each matching finding           |
 
@@ -56,6 +56,7 @@ and/or `--projects-file`.
 
 | Option                | Description                                                          |
 |-----------------------|----------------------------------------------------------------------|
+| `--state STATE`       | Analysis state for the `triage` action (default `IN_TRIAGE`). One of `NOT_SET`, `IN_TRIAGE`, `EXPLOITABLE`, `FALSE_POSITIVE`, `NOT_AFFECTED`, `RESOLVED`. Ignored by `suppress`/`unsuppress`. |
 | `--vuln VULN_ID`      | A vulnerability ID to match. Repeat for several.                     |
 | `--vuln-file PATH`    | Text file, one vulnerability ID per line (`#` comments allowed).     |
 | `--project NAME`      | Restrict to this project name (exact match). Repeat for several. Default: all projects. |
@@ -84,6 +85,16 @@ Apply the triage state for real, with a custom comment:
 python dtrack_triage.py triage \
   --vuln CVE-2021-44228 \
   --comment "Tracking Log4Shell remediation – ticket SEC-123"
+```
+
+Mark a CVE as **not affected** fleet-wide (any analysis state can be set with
+`--state`):
+
+```bash
+python dtrack_triage.py triage \
+  --vuln CVE-2021-44228 \
+  --state NOT_AFFECTED \
+  --comment "Vulnerable class not on classpath"
 ```
 
 Triage a CVE, but only in two named projects:

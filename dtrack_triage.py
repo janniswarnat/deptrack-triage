@@ -6,7 +6,8 @@ Bulk-update Dependency-Track vulnerability analyses across all projects.
 
 Three actions are supported:
 
-  triage      Set the analysis state of matching findings to IN_TRIAGE.
+  triage      Set the analysis state of matching findings (default IN_TRIAGE;
+              choose another with --state).
   suppress    Mark matching findings as suppressed (suppressed=true).
   unsuppress  Clear the suppressed flag on matching findings (suppressed=false).
 
@@ -184,7 +185,7 @@ def finding_uuids(finding: dict):
     return comp, vuln
 
 
-def is_already_done(finding: dict, action: str) -> bool:
+def is_already_done(finding: dict, action: str, target_state: Optional[str] = None) -> bool:
     """Skip findings that are already in the desired state."""
     analysis = finding.get("analysis") or {}
     if action == "suppress":
@@ -192,7 +193,7 @@ def is_already_done(finding: dict, action: str) -> bool:
     if action == "unsuppress":
         return not analysis.get("isSuppressed")
     if action == "triage":
-        return analysis.get("state") == "IN_TRIAGE"
+        return analysis.get("state") == target_state
     return False
 
 
@@ -219,7 +220,7 @@ def run(args: argparse.Namespace) -> int:
     target_projects = load_id_list(args.project or [], args.projects_file)
 
     if args.action == "triage":
-        analysis_state: Optional[str] = "IN_TRIAGE"
+        analysis_state: Optional[str] = args.state
         suppressed: Optional[bool] = None
     elif args.action == "suppress":
         analysis_state = None
@@ -231,7 +232,8 @@ def run(args: argparse.Namespace) -> int:
     client = DependencyTrackClient(base_url, api_key, timeout=args.timeout)
 
     mode = "DRY-RUN" if args.dry_run else "APPLY"
-    print(f"[{mode}] action={args.action}  vulns={sorted(target_vulns)}")
+    action_label = f"{args.action}->{analysis_state}" if args.action == "triage" else args.action
+    print(f"[{mode}] action={action_label}  vulns={sorted(target_vulns)}")
     if target_projects:
         print(f"[{mode}] projects={sorted(target_projects)}")
     else:
@@ -280,7 +282,7 @@ def run(args: argparse.Namespace) -> int:
             if not comp_uuid or not vuln_uuid:
                 continue
 
-            if not args.force and is_already_done(finding, args.action):
+            if not args.force and is_already_done(finding, args.action, analysis_state):
                 skipped += 1
                 print(f"  = {label}: {vid} already in desired state, skipping")
                 continue
@@ -348,6 +350,15 @@ def build_parser() -> argparse.ArgumentParser:
             "triage = set state to IN_TRIAGE; "
             "suppress = mark suppressed; "
             "unsuppress = clear the suppressed flag"
+        ),
+    )
+    parser.add_argument(
+        "--state",
+        choices=sorted(VALID_ANALYSIS_STATES),
+        default="IN_TRIAGE",
+        help=(
+            "Analysis state to set for the 'triage' action "
+            "(default IN_TRIAGE). Ignored by suppress/unsuppress."
         ),
     )
     parser.add_argument(
